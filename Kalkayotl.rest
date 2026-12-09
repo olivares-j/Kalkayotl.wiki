@@ -1,0 +1,98 @@
+ascl:2011.003
+
+Kalkayotl is a Bayesian inference code that samples the joint posterior distribution of the parameters of a stellar system (star-forming region, association, moving group or open cluster) and of the positions and velocities of its stars, in one, three or six dimensions, from Gaia astrometry and radial velocities.
+
+The model is hierarchical: the population parameters (the location and size of the system in phase space, its internal velocity field and, optionally, its kinematic age) act as a prior for the distances, positions and velocities of the individual stars. The Gaia uncertainties, their correlations and the spatially correlated systematics of the Gaia astrometry are taken into account. The posterior is sampled with the No-U-Turn Sampler through PyMC, after an initialisation with variational inference.
+
+Documentation
+Manual (PDF): docs/Kalkayotl_manual.pdf. It covers installation, running the code, the input data and the Gaia data-release corrections, the models and their priors, the sampling, the outputs, the run configuration and troubleshooting, and includes a reference of the functions generated from their docstrings.
+Example: Example/example.py, a complete 6D run on the β Pictoris moving group with Gaia DR4 data, with every option explained in its comments.
+Papers: Olivares et al. 2020 (1D, distances) and Olivares et al. 2025 (3D and 6D) describe the prior families and the assumptions behind them.
+What Kalkayotl does
+	1D	3D	6D
+Infers	distances	positions X, Y, Z	positions and velocities X, Y, Z, U, V, W
+From	parallaxes	sky positions and parallaxes	full astrometry and radial velocities (which may be missing)
+Priors	Uniform, Gaussian, StudentT, GMM, FGMM	Gaussian, StudentT, GMM, FGMM	Gaussian, StudentT, GMM, FGMM
+
+In 6D the velocities can follow a joint distribution with the positions, or a constant or linear velocity field, whose expansion, rotation and shear are reported; the expansion can also be tied to a kinematic age.
+
+The corrections of Gaia DR3 and DR4 (parallax zero points, proper-motion and radial-velocity corrections, and the angular covariance of the systematics) are applied when the data are loaded.
+
+Versions and branches
+Branch	Version	Stack
+v1.0	1.x	1D version
+v2.0	2.2	PyMC 5, ArviZ 0.x
+v2.3	2.3	PyMC ≥ 6.4, ArviZ ≥ 1.3, Python 3.12–3.14
+
+Version 2.3 brings PyMC 6 and ArviZ 1 support, a record of every run (Run_configuration.json) that prevents reusing chains made with other data or priors, and the manual. The models are the same as in version 2.2, which introduced the Gaia DR3 and DR4 corrections and the velocity-field statistics. See the Changes chapter of the manual for details.
+
+Quick start
+
+Create a conda environment with the dependencies (for Nvidia GPUs, see the manual):
+
+bash
+conda create -n kalkayotl -c conda-forge python=3.14 "pymc>=6.4" "arviz>=1.3" h5py h5netcdf dill numpyro
+conda activate kalkayotl
+
+Get the code and install it:
+
+bash
+git clone -b v2.3 https://github.com/olivares-j/Kalkayotl.git
+cd Kalkayotl
+pip install -e .
+
+Run the example:
+
+bash
+cd Example
+python example.py
+
+A minimal script:
+
+python
+from kalkayotl.inference import Inference
+
+kal = Inference(dimension=6, dir_out="6D_Gaussian")
+kal.load_data("members.csv", release="dr4", sky_error_factor=1.0e7)
+kal.setup(prior="Gaussian",
+          parameters={"location": None, "scale": None},
+          hyper_parameters={"location": None, "scale": None, "eta": None},
+          parametrization="central")
+kal.run(tuning_iters=1000, sample_iters=1000, prior_predictive=True)
+kal.load_trace()
+kal.convergence()
+kal.plot_model()
+kal.save_statistics()
+
+The output directory (6D_Gaussian) must exist. The input file is a CSV with the Gaia column names; for DR4, use the columns of the gaia_source table.
+
+Frequently asked questions
+
+Which Gaia columns do I need? They depend on the dimension and the data release; the Input data chapter of the manual lists them. Missing columns are reported by load_data.
+
+Why sky_error_factor? The sky positions are far more precise, in physical units, than the parallaxes, and with the published uncertainties the sampler can hardly move. load_data inflates them by this factor (default 10⁶). Nearby systems need a larger value, e.g. 10⁷ for β Pictoris.
+
+run() stops saying that the configuration differs. The output directory holds chains, prior samples or an initialisation made with other data, corrections or prior. Delete them, use a new output directory, or pass on_mismatch="warn" to reuse them anyway.
+
+The chains failed, or the initialisation was interrupted. Run again. If the initialisation failed or was stopped, delete Initialization.pkl from the output directory first, otherwise the next run starts from it.
+
+Low effective sample size or divergences. Increase tuning_iters or target_accept, use more informative hyper-parameters, try the other parametrization, or increase sky_error_factor for nearby systems. See the Troubleshooting chapter of the manual.
+
+Mixture models give odd statistics. The components of a mixture can swap labels between chains. Compute the statistics from one chain, e.g. save_statistics(chains=[0]).
+
+Building the manual
+
+The chapters are Markdown files in docs/manual, and the reference is generated from the NumPy-style docstrings of the code, so editing a docstring updates the manual:
+
+bash
+pip install -r docs/requirements.txt
+cd docs
+make html        # _build/html/index.html
+make latexpdf    # _build/latex/kalkayotl.pdf (needs TeX with xelatex)
+Support
+
+Please report problems and questions as GitHub issues rather than by e-mail: the answers may help other users. Comments, improvements and suggestions are welcome.
+
+Citation
+
+If you use Kalkayotl, please cite Olivares et al. 2020, Olivares et al. 2025 and the ASCL entry. The BibTeX entries, and the references of the packages and methods that Kalkayotl relies on (PyMC, NumPyro, ArviZ, NumPy, SciPy, NUTS, ADVI and others), are in the Citation chapter of the manual.
